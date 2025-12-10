@@ -7,7 +7,7 @@ plugins {
 android {
     namespace = "com.alya.pmob_post8"
 
-    compileSdk = 36   // gunakan angka langsung, jangan release(36)
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.alya.pmob_post8"
@@ -51,9 +51,15 @@ dependencies {
     implementation(libs.androidx.activity)
     implementation(libs.androidx.constraintlayout)
 
-    // Firebase menggunakan BOM (WAJIB agar stabil)
+    // --- FIREBASE ---
+    // Firebase BOM: pastikan semua versi Firebase konsisten
     implementation(platform("com.google.firebase:firebase-bom:33.1.2"))
+
+    // Realtime Database
     implementation("com.google.firebase:firebase-database-ktx")
+
+    // Firestore (Jika tidak dipakai, boleh dihapus)
+    implementation("com.google.firebase:firebase-firestore-ktx")
     implementation(libs.firebase.database)
 
     testImplementation(libs.junit)

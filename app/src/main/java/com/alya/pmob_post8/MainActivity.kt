@@ -1,59 +1,86 @@
 package com.alya.pmob_post8
 
 import android.os.Bundle
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.alya.pmob_post8.databinding.ActivityMainBinding
-import com.google.firebase.database.DataSnapshot
-import com.google.firebase.database.DatabaseError
-import com.google.firebase.database.DatabaseReference
-import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.database.ValueEventListener
+import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.google.android.material.snackbar.Snackbar
+import com.google.firebase.FirebaseApp
+import com.google.firebase.firestore.FirebaseFirestore
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var rvBooks: RecyclerView
-    private lateinit var booksRef : DatabaseReference
-    private lateinit var binding: ActivityMainBinding
+    private val db = FirebaseFirestore.getInstance()
+    private val taskList = ArrayList<TaskModel>()
+    private lateinit var adapter: TaskAdapter
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityMainBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setContentView(R.layout.activity_main)
+        FirebaseApp.initializeApp(this)
 
-        rvBooks = binding.rvBooks
-        rvBooks.layoutManager = LinearLayoutManager(this)
+        adapter = TaskAdapter(
+            taskList,
+            onDelete = { deleteTask(it) },
+            onCheck = { t, v -> updateDone(t, v) },
+            onEdit = { showEdit(it) }
+        )
 
-        booksRef = FirebaseDatabase.getInstance().getReference("books")
-
-        fetchData()
-        setupAddButton()
-    }
-
-    private fun fetchData() {
-
-        booksRef.addValueEventListener(object : ValueEventListener {
-            override fun onDataChange(snapshot: DataSnapshot) {
-                val books = mutableListOf<Book>()
-                for (data in snapshot.children) {
-                    val book = data.getValue(Book::class.java)
-                    book?.let { books.add(it) }
-                }
-                rvBooks.adapter = BookAdapter(books)
-            }
-
-            override fun onCancelled(error: DatabaseError) {
-                Toast.makeText(this@MainActivity, "Error: ${error.message}", Toast.LENGTH_SHORT).show()
-            }
-        })
-    }
-
-    private fun setupAddButton() {
-        binding.fabAddBooks.setOnClickListener {
-            val dialog = AddBookDialog(this, booksRef)
-            dialog.show()
+        // ==== FIX RecyclerView ====
+        findViewById<RecyclerView>(R.id.rvTasks).apply {
+            layoutManager = LinearLayoutManager(this@MainActivity)
+            adapter = this@MainActivity.adapter
         }
+
+        // FAB
+        findViewById<FloatingActionButton>(R.id.fabAdd).setOnClickListener {
+            AddTaskDialog(this) { saveTask(it) }.show()
+        }
+
+        loadTasksRealtime()
+    }
+
+    private fun loadTasksRealtime() {
+        db.collection("tasks").addSnapshotListener { value, _ ->
+            taskList.clear()
+            for (doc in value!!) {
+                val task = doc.toObject(TaskModel::class.java)
+                task.id = doc.id
+                taskList.add(task)
+            }
+            adapter.notifyDataSetChanged()
+        }
+    }
+
+    private fun saveTask(task: TaskModel) {
+        db.collection("tasks").add(task)
+        Snackbar.make(findViewById(android.R.id.content),
+            "Tugas ditambahkan", Snackbar.LENGTH_SHORT).show()
+    }
+
+    private fun deleteTask(task: TaskModel) {
+        db.collection("tasks").document(task.id).delete()
+        Snackbar.make(findViewById(android.R.id.content),
+            "Tugas dihapus", Snackbar.LENGTH_SHORT).show()
+    }
+
+    private fun updateDone(task: TaskModel, checked: Boolean) {
+        db.collection("tasks").document(task.id)
+            .update("isDone", checked)
+    }
+
+    private fun showEdit(task: TaskModel) {
+        EditTaskDialog(this, task) { updated ->
+            db.collection("tasks").document(updated.id).update(
+                mapOf(
+                    "title" to updated.title,
+                    "description" to updated.description,
+                    "dueDate" to updated.dueDate
+                )
+            )
+            Snackbar.make(findViewById(android.R.id.content),
+                "Tugas diperbarui", Snackbar.LENGTH_SHORT).show()
+        }.show()
     }
 }
